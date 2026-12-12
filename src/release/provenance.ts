@@ -1,6 +1,6 @@
 import type { PageRef } from "../wire/volume.js";
 import { type Archive, stationNumbers } from "../observations/intake.js";
-import { type Receipt, parseReceipt, verifyReceipt } from "./receipt.js";
+import { type AnyReceipt, parseReceipt, verifyReceipt } from "./receipt.js";
 
 export type Origin =
   | { status: "missing-volume" | "missing-page" | "digest-changed"; ref: PageRef }
@@ -39,7 +39,7 @@ export function locateOrigins(archive: Archive, references: readonly PageRef[]):
 
 export function traceReceipt(archive: Archive, input: unknown): {
   verified: boolean;
-  receipt: Receipt;
+  receipt: AnyReceipt;
   locations: Origin[];
 } {
   const receipt = parseReceipt(input);

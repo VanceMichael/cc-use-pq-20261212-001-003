@@ -7,6 +7,17 @@ export type CellStatus =
   | "measured" | "explicit-missing" | "no-sample" | "reading-conflict"
   | "correction-conflict" | "no-device" | "handoff-conflict";
 
+export type AmendmentFailure = "approval-ambiguous" | "chain-broken";
+
+export interface AmendmentStep {
+  approval: number;
+  before: Reading;
+  after: Reading;
+  refs: PageRef[];
+  applied: boolean;
+  reason?: AmendmentFailure;
+}
+
 export interface ObservationCell {
   tick: number;
   status: CellStatus;
@@ -14,6 +25,7 @@ export interface ObservationCell {
   reading: Reading;
   sources: PageRef[];
   amendments: PageRef[];
+  steps: AmendmentStep[];
 }
 export type Series =
   | { status: "no-plan" | "plan-conflict" | "off-grid"; window: Window; planSources: PageRef[] }
@@ -78,12 +90,32 @@ function applyAmendments(cell: ObservationCell, corrections: Amendment[]): void 
     group.push(amendment);
     groups.set(key, group);
   }
+  // Approval numbers define the only admissible order, never arrival or file order.
   for (const rank of Array.from(groups.keys()).sort((a, b) => a - b)) {
     const group = groups.get(rank)!;
     const first = group[0].value;
-    cell.amendments.push(...group.map(amendment => amendment.ref));
-    if (group.some(amendment => amendment.value.before !== first.before
-        || amendment.value.after !== first.after) || first.before !== cell.reading) {
+    const refs = group.map(amendment => amendment.ref);
+    cell.amendments.push(...refs);
+    const step: AmendmentStep = {
+      approval: rank,
+      before: first.before,
+      after: first.after,
+      refs,
+      applied: true,
+    };
+    cell.steps.push(step);
+    const ambiguous = group.some(amendment => amendment.value.before !== first.before
+      || amendment.value.after !== first.after);
+    if (ambiguous) {
+      step.applied = false;
+      step.reason = "approval-ambiguous";
+      cell.status = "correction-conflict";
+      cell.reading = null;
+      return;
+    }
+    if (first.before !== cell.reading) {
+      step.applied = false;
+      step.reason = "chain-broken";
       cell.status = "correction-conflict";
       cell.reading = null;
       return;
@@ -115,6 +147,7 @@ export function readSeries(archive: Archive, window: Window): Series {
       reading: null,
       sources: [],
       amendments: [],
+      steps: [],
     };
     cells.push(cell);
     if (owner.status !== "authorised") {

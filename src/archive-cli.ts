@@ -5,6 +5,7 @@ import { checkCoverage, compareCoverage } from "./observations/coverage.js";
 import { readSeries } from "./observations/effective.js";
 import { ARCHIVE_LIMITS, collect, type Archive } from "./observations/intake.js";
 import { reportInventory, traceReceipt } from "./release/provenance.js";
+import { reconcileReceipt, verifyReconciliation } from "./release/reconcile.js";
 import { releaseWindow, verifyReceipt } from "./release/receipt.js";
 import { convertVolume } from "./release/export.js";
 import { VOLUME_LIMITS } from "./wire/volume.js";
@@ -82,6 +83,8 @@ export const USAGE = [
   "inventory VOLUME...",
   "coverage|series|handoffs|release STATION START END VOLUME...",
   "verify|trace RECEIPT VOLUME...",
+  "reconcile RECEIPT VOLUME...",
+  "reverify RECEIPT RECONCILIATION VOLUME...",
   "compare STATION START END OLD_VOLUME... -- NEW_VOLUME...",
   "convert VOLUME_ID VERSION OUTPUT VOLUME...",
 ].join("\n");
@@ -95,6 +98,17 @@ export async function cli(args: string[]): Promise<unknown> {
     const receipt = await loadReceipt(inputs[0]);
     const archive = await loadArchive(inputs.slice(1));
     return mode === "verify" ? verifyReceipt(archive, receipt) : traceReceipt(archive, receipt);
+  }
+  if (mode === "reconcile") {
+    const receipt = await loadReceipt(inputs[0]);
+    const archive = await loadArchive(inputs.slice(1));
+    return reconcileReceipt(archive, receipt);
+  }
+  if (mode === "reverify") {
+    const receipt = await loadReceipt(inputs[0]);
+    const report = await loadReceipt(inputs[1]);
+    const archive = await loadArchive(inputs.slice(2));
+    return verifyReconciliation(archive, receipt, report);
   }
   if (mode === "convert") {
     const id = natural(inputs[0], "volume");

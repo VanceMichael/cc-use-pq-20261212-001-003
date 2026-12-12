@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { collect } from "../src/observations/intake.js";
 import { checkCoverage } from "../src/observations/coverage.js";
-import { releaseWindow, verifyReceipt } from "../src/release/receipt.js";
+import { reconcileReceipt, verifyReconciliation } from "../src/release/reconcile.js";
+import { releaseWindow, verifyDerived, verifyReceipt } from "../src/release/receipt.js";
 import { encodeVolume, decodeVolume } from "../src/wire/volume.js";
 
 const window = { station: 12, start: 100, end: 140 };
@@ -30,4 +31,21 @@ assert.deepEqual(verifyReceipt(collect([right, left]), issued.receipt), { verifi
 assert.deepEqual(verifyReceipt(collect([broken, left]), issued.receipt), {
   verified: false, reason: "originals-changed",
 });
-console.log(JSON.stringify({ partial: coverage, receipt: issued.receipt }, null, 2));
+
+// A late, approved correction arrives after the receipt was handed over.
+const late = encodeVolume(4, 2, [
+  { kind: "correction", station: 12, device: 5, grant: 2, tick: 130, approval: 3, before: 6, after: 9 },
+]);
+const reconciled = reconcileReceipt(collect([left, right, late]), issued.receipt);
+assert.equal(reconciled.status, "superseded");
+assert.equal(reconciled.derived.total, 20);
+assert.deepEqual(verifyDerived(collect([left, right, late]), issued.receipt, reconciled.derived), { verified: true });
+assert.deepEqual(verifyReconciliation(collect([left, right, late]), issued.receipt, reconciled),
+  { verified: true, status: "superseded" });
+
+console.log(JSON.stringify({
+  partial: coverage,
+  receipt: issued.receipt,
+  reconciliation: reconciled.status,
+  derived: reconciled.derived,
+}, null, 2));
